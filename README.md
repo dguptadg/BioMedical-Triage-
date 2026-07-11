@@ -1,4 +1,4 @@
-# Medical Triage Text Classifier — Specialty Prediction from Clinical Notes
+# Medical Triage Text Classifier 
 
 Predicts the correct **medical specialty** (e.g. Cardiology, Neurology, Orthopedics) a patient should be triaged to, based on free-text clinical descriptions / transcriptions. Two models are trained and compared: a **Bidirectional LSTM with Attention** (trained from scratch) and a **fine-tuned BioBERT** transformer.
 
