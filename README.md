@@ -181,8 +181,8 @@ scikit-learn
 pandas numpy matplotlib seaborn
 tqdm
 nltk
-kaggle
-accelerate
-sentencepiece
-wordcloud
 ```
+---
+
+## 8. Author
+Dhruv Gupta 
