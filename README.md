@@ -174,7 +174,7 @@ BioBERT outperforms the from-scratch BiLSTM by **~4.8 points of accuracy** and *
 ## 7. Requirements
 
 ```
-torch torchvision torchaudio
+torch 
 transformers>=4.41.0
 datasets
 scikit-learn
