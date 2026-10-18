@@ -1,27 +1,16 @@
-# %% Cell 0
-# This Python 3 environment comes with many helpful analytics libraries installed
-# It is defined by the kaggle/python Docker image: https://github.com/kaggle/docker-python
-# For example, here's several helpful packages to load
+# %% Kaggle input files
 
-import numpy as np # linear algebra
-import pandas as pd # data processing, CSV file I/O (e.g. pd.read_csv)
+import numpy as np
+import pandas as pd
 
-# Input data files are available in the read-only "../input/" directory
-# For example, running this (by clicking run or pressing Shift+Enter) will list all files under the input directory
 
 import os
 for dirname, _, filenames in os.walk('/kaggle/input'):
     for filename in filenames:
         print(os.path.join(dirname, filename))
 
-# You can write up to 20GB to the current directory (/kaggle/working/) that gets preserved as output when you create a version using "Save & Run All" 
-# You can also write temporary files to /kaggle/temp/, but they won't be saved outside of the current session
 
-# %% Cell 1
-# ============================================================
-# CELL 1: Install all required libraries
-# Run this cell first. Restart runtime after installation.
-# ============================================================
+# %% Install dependencies
 
 import subprocess, sys
 
@@ -45,10 +34,7 @@ for pkg in packages:
 print(" All packages installed successfully!")
 print("️  If running on fresh Colab/Kaggle — restart the runtime now, then continue from Cell 2.")
 
-# %% Cell 2
-# ============================================================
-# CELL 2: Imports & global configuration
-# ============================================================
+# %% Imports and configuration
 
 import os, re, json, warnings, random
 import numpy as np
@@ -83,7 +69,6 @@ from transformers import (
     get_linear_schedule_with_warmup
 )
 
-# Download NLTK data
 for resource in ["punkt", "stopwords", "wordnet", "averaged_perceptron_tagger",
                  "punkt_tab"]:
     nltk.download(resource, quiet=True)
@@ -99,7 +84,6 @@ torch.backends.cudnn.deterministic = True
 torch.backends.cudnn.benchmark = False
 
 
-# Device
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print(f"️  Device: {DEVICE}")
 print(f" PyTorch version: {torch.__version__}")
@@ -113,20 +97,13 @@ sns.set_theme(style="whitegrid", font_scale=1.1)
 
 print(" Libraries loaded and environment configured.")
 
-# %% Cell 3
-# ============================================================
-# CELL 3: Download datasets from Kaggle
-#
-# SETUP (one-time):
-#   1. Go to https://www.kaggle.com/settings → API → Create New Token
-#   2. Save kaggle.json to ~/.kaggle/kaggle.json
-#   OR paste your credentials below:
-# ============================================================
+# %% Download datasets
+# Create an API token at https://www.kaggle.com/settings and save it as
+# ~/.kaggle/kaggle.json, or use the manual setup below.
 
-# Option A — Auto-detect kaggle.json
 KAGGLE_JSON_PATH = os.path.expanduser("~/.kaggle/kaggle.json")
 
-# Option B — Paste credentials manually (uncomment if needed)
+# Uncomment to configure Kaggle credentials manually.
 # os.makedirs(os.path.expanduser("~/.kaggle"), exist_ok=True)
 # with open(KAGGLE_JSON_PATH, "w") as f:
 #     json.dump({"username": "YOUR_USERNAME", "key": "YOUR_API_KEY"}, f)
@@ -138,7 +115,7 @@ os.makedirs(DATA_DIR, exist_ok=True)
 import subprocess
 
 datasets = [
-    ("tboyle10/medicaltranscriptions",           "medical_transcriptions"),
+    ("tboyle10/medicaltranscriptions", "medical_transcriptions"),
     ("paultimothymooney/medical-speech-transcription-and-intent", "medical_speech"),
 ]
 
@@ -168,49 +145,43 @@ for root, dirs, files in os.walk(DATA_DIR):
     for f in files[:5]:
         print(f"{subindent}{f}")
 
-# %% Cell 4
-# ============================================================
-# CELL 4: Load BOTH datasets, normalise specialties, combine
-# ============================================================
+# %% Load and combine datasets
 
-# ── Speech intent → specialty mapping ───────────────────────
+# Map speech intents to the transcription specialty labels.
 SPEECH_SPECIALTY_MAP = {
-    "Bones":                      "Orthopedics",
-    "Cardiovascular":             "Cardiology",
-    "Dermatology":                "Dermatology",
-    "Ear, Nose and Throat":       "ENT - Otolaryngology",
-    "Gastrointestinal":           "Gastroenterology",
-    "Respiratory":                "Pulmonology",
-    "Urology":                    "Urology",
-    "Neurology":                  "Neurology",
+    "Bones": "Orthopedics",
+    "Cardiovascular": "Cardiology",
+    "Dermatology": "Dermatology",
+    "Ear, Nose and Throat": "ENT - Otolaryngology",
+    "Gastrointestinal": "Gastroenterology",
+    "Respiratory": "Pulmonology",
+    "Urology": "Urology",
+    "Neurology": "Neurology",
     "Psychiatry / Mental Health": "Psychiatry / Psychology",
-    "Ophthalmology":              "Ophthalmology",
-    "Endocrinology":              "Endocrinology",
-    "Hematology":                 "Hematology - Oncology",
-    "Oncology":                   "Hematology - Oncology",
-    "Pediatric":                  "Pediatrics - Neonatal",
-    "Obstetrics / Gynecology":    "Obstetrics / Gynecology",
-    "Rheumatology":               "Rheumatology",
-    "Immunology / Allergy":       "Allergy / Immunology",
+    "Ophthalmology": "Ophthalmology",
+    "Endocrinology": "Endocrinology",
+    "Hematology": "Hematology - Oncology",
+    "Oncology": "Hematology - Oncology",
+    "Pediatric": "Pediatrics - Neonatal",
+    "Obstetrics / Gynecology": "Obstetrics / Gynecology",
+    "Rheumatology": "Rheumatology",
+    "Immunology / Allergy": "Allergy / Immunology",
 }
 
-# ── Normalise mtsamples specialty names ──────────────────────
+# Merge alternate specialty names.
 TRANSCRIPTION_SPECIALTY_MAP = {
     "Cardiovascular / Pulmonary": "Cardiology",
-    "Orthopedic":                 "Orthopedics",
-    "Neurosurgery":               "Neurology",
-    "Physical Medicine - Rehab":  "Orthopedics",
+    "Orthopedic": "Orthopedics",
+    "Neurosurgery": "Neurology",
+    "Physical Medicine - Rehab": "Orthopedics",
     "Cosmetic / Plastic Surgery": "Surgery",
-    "Podiatry":                   "Orthopedics",
-    "Sleep Medicine":             "Pulmonology",
+    "Podiatry": "Orthopedics",
+    "Sleep Medicine": "Pulmonology",
 }
 
-# ── Drop categories with NO useful symptom signal ────────────
-# Admin/procedural: model cannot learn to predict these from symptoms
-# Surgery/Radiology/General Medicine: too broad or procedure-based,
-#   patient descriptions don't distinguish them from clinical specialties
+# Exclude administrative and broad procedural categories.
 SKIP_SPECIALTIES = {
-    # Administrative — no symptom content
+    # Administrative categories
     "Consult - History and Phy.",
     "SOAP / Chart / Progress Notes",
     "Discharge Summary",
@@ -223,7 +194,7 @@ SKIP_SPECIALTIES = {
     "Chiropractic",
     "Speech - Language",
     "Bariatrics",
-    # Too broad / procedure-based — symptoms don't map cleanly
+    # Broad or procedure-based categories
     "Surgery",
     "Radiology",
     "General Medicine",
@@ -286,7 +257,7 @@ def load_medical_speech(data_dir):
 
     text_col = next((c for c in ["phrase", "text", "transcription", "description"]
                      if c in df_speech.columns), None)
-    cat_col  = next((c for c in ["prompt", "category", "intent", "label"]
+    cat_col = next((c for c in ["prompt", "category", "intent", "label"]
                      if c in df_speech.columns), None)
 
     if text_col is None or cat_col is None:
@@ -380,11 +351,9 @@ def generate_synthetic_dataset(n=3000):
     return df
 
 
-# ── Load ─────────────────────────────────────────────────────
 df_transcriptions = load_medical_transcriptions(DATA_DIR)
-df_speech_norm    = load_medical_speech(DATA_DIR)
+df_speech_norm = load_medical_speech(DATA_DIR)
 
-# ── Combine ──────────────────────────────────────────────────
 combined_parts = []
 
 if df_transcriptions is not None:
@@ -398,8 +367,8 @@ if df_speech_norm is not None:
 
 if combined_parts:
     df_raw = pd.concat(combined_parts, ignore_index=True)
-    n_trans  = len(combined_parts[0]) if df_transcriptions is not None else 0
-    n_speech = len(df_speech_norm)    if df_speech_norm    is not None else 0
+    n_trans = len(combined_parts[0]) if df_transcriptions is not None else 0
+    n_speech = len(df_speech_norm) if df_speech_norm is not None else 0
     print(f"\n Combined dataset: {df_raw.shape}")
     print(f"   ├─ Transcriptions (clinical only) : {n_trans:,}")
     print(f"   └─ Speech                         : {n_speech:,}")
@@ -412,15 +381,11 @@ print(f" Unique specialties: {df_raw['medical_specialty'].nunique()}")
 print(f"\n️  Specialty distribution:")
 print(df_raw["medical_specialty"].value_counts().to_string())
 
-# %% Cell 5
-# ============================================================
-# CELL 5: EDA — per-row text selection + distribution plots
-# ============================================================
+# %% Explore the data
 
 LABEL_COL = "medical_specialty"
 
-# Per-row: use full transcription (>=20 words) when available,
-# fall back to description. Gives maximum signal from mtsamples.
+# Use the transcription when it has at least 20 words; otherwise use the description.
 if "transcription" in df_raw.columns:
     def _pick_text(row):
         t = row.get("transcription", "")
@@ -443,19 +408,14 @@ df.rename(columns={TEXT_COL: "text", LABEL_COL: "specialty"}, inplace=True)
 df["specialty"] = df["specialty"].str.strip()
 df = df[df["text"].str.strip().str.len() > 10].copy()
 
-# ── Class size filter ──────────────────────────────────────────
-# Drop specialties with < MIN_SAMPLES total samples.
-# Tiny classes (< 100) hurt accuracy on ALL other classes because:
-#   1. The model cannot learn reliable patterns from < 100 examples
-#   2. Their mis-predictions add noise to the confusion matrix
-#   3. Class weights needed to compensate hurt majority-class learning
+# Keep up to TOP_N specialties with at least MIN_SAMPLES examples.
 MIN_SAMPLES = 100
-TOP_N       = 15    # consider top-15 then apply size filter
+TOP_N = 15  # consider top-15 then apply size filter
 
-all_counts      = df["specialty"].value_counts()
-top_spc         = all_counts.head(TOP_N)
-valid_spc       = top_spc[top_spc >= MIN_SAMPLES].index.tolist()
-dropped_spc     = [s for s in top_spc.index if s not in valid_spc]
+all_counts = df["specialty"].value_counts()
+top_spc = all_counts.head(TOP_N)
+valid_spc = top_spc[top_spc >= MIN_SAMPLES].index.tolist()
+dropped_spc = [s for s in top_spc.index if s not in valid_spc]
 df = df[df["specialty"].isin(valid_spc)].copy()
 
 print(f"\nSpecialties kept (>={MIN_SAMPLES} samples): {len(valid_spc)}")
@@ -465,7 +425,7 @@ print(f"Total samples after filter: {len(df):,}")
 print("\nClass distribution:")
 print(df["specialty"].value_counts())
 
-# ---- Plot 1: Class Distribution ----
+# Specialty distribution
 fig, axes = plt.subplots(1, 2, figsize=(16, 5))
 counts = df["specialty"].value_counts()
 axes[0].barh(counts.index, counts.values,
@@ -475,7 +435,7 @@ axes[0].set_title("Specialty Distribution (>={} samples)".format(MIN_SAMPLES),
                   fontsize=13, fontweight="bold")
 axes[0].invert_yaxis()
 
-# ---- Plot 2: Text Length Distribution ----
+# Text lengths
 df["text_len"] = df["text"].str.split().str.len()
 axes[1].hist(df["text_len"].clip(upper=800), bins=50,
              color="steelblue", edgecolor="white")
@@ -493,20 +453,12 @@ plt.show()
 print("\nText length stats:")
 print(df["text_len"].describe().round(1))
 
-# %% Cell 6
-# ============================================================
-# CELL 6: Text Preprocessing
-#   1. Lowercase
-#   2. Remove punctuation & special chars
-#   3. Tokenize
-#   4. Remove stopwords (keep medical terms)
-#   5. Lemmatize
-# ============================================================
+# %% Preprocess text
 
 lemmatizer = WordNetLemmatizer()
 stop_words = set(stopwords.words("english"))
 
-# Preserve medically important words that overlap with stopwords
+# Keep negation and location words when removing stopwords.
 MEDICAL_KEEP = {
     "no", "not", "without", "with", "right", "left", "upper", "lower",
     "above", "below", "after", "before", "during", "over", "under"
@@ -515,30 +467,25 @@ stop_words = stop_words - MEDICAL_KEEP
 
 
 def preprocess_text(text: str) -> str:
-    """Full NLP preprocessing pipeline for medical text."""
+    """Clean and lemmatize medical text."""
     if not isinstance(text, str):
         return ""
 
-    # Lowercase
     text = text.lower()
 
-    # Remove dosage patterns (e.g., 50mg, 2x/day) but keep the word
+    # Strip numeric dosage and measurement expressions.
     text = re.sub(r"\d+(\.\d+)?\s*(mg|ml|mmhg|kg|g|%|mcg|iu|u)", " ", text)
 
-    # Remove standalone numbers
     text = re.sub(r"\b\d+\b", " ", text)
 
-    # Remove special characters but keep hyphens in compound words
+    # Replace punctuation and hyphens with spaces.
     text = re.sub(r"[^a-z\s\-]", " ", text)
     text = re.sub(r"-+", " ", text)
 
-    # Tokenize
     tokens = word_tokenize(text)
 
-    # Remove stopwords and short tokens
     tokens = [t for t in tokens if t not in stop_words and len(t) > 2]
 
-    # Lemmatize
     tokens = [lemmatizer.lemmatize(t) for t in tokens]
 
     return " ".join(tokens)
@@ -547,22 +494,17 @@ def preprocess_text(text: str) -> str:
 print(" Preprocessing texts...")
 df["clean_text"] = df["text"].apply(preprocess_text)
 
-# Demonstrate preprocessing
 idx = 0
 print("\n Sample Before:")
 print(" ", df.iloc[idx]["text"][:300])
 print("\n Sample After:")
 print(" ", df.iloc[idx]["clean_text"][:300])
 
-# Remove empty texts after preprocessing
 df = df[df["clean_text"].str.len() > 10].copy()
 print(f"\n Samples after preprocessing: {len(df)}")
 
-# %% Cell 7
-# ============================================================
-# CELL 7: Encode labels and create stratified splits
-#         Train: 70%  |  Validation: 15%  |  Test: 15%
-# ============================================================
+# %% Encode labels and split the data
+# Stratified split: 70% training, 15% validation, 15% testing.
 
 label_encoder = LabelEncoder()
 df["label"] = label_encoder.fit_transform(df["specialty"])
@@ -575,9 +517,8 @@ print(" Class mapping:")
 for i, name in enumerate(CLASS_NAMES):
     print(f"   {i:2d} → {name}")
 
-# Stratified train/val/test split
 X = df["clean_text"].values
-X_raw = df["text"].values      # kept for BERT (which does its own tokenization)
+X_raw = df["text"].values
 y = df["label"].values
 
 X_train, X_temp, y_train, y_temp, X_raw_train, X_raw_temp = train_test_split(
@@ -611,11 +552,7 @@ plt.tight_layout()
 plt.savefig("split_distribution.png", dpi=150, bbox_inches="tight")
 plt.show()
 
-# %% Cell 8
-# ============================================================
-# CELL 8: Build vocabulary and integer-encode sequences
-#         for the LSTM model
-# ============================================================
+# %% Build the LSTM vocabulary
 
 from collections import Counter as WordCounter
 
@@ -632,21 +569,21 @@ def build_vocab(texts, min_freq=1):
 
 def encode_text(text, vocab, max_len):
     tokens = text.split()[:max_len]
-    ids    = [vocab.get(t, vocab["<UNK>"]) for t in tokens]
-    ids    = ids + [vocab["<PAD>"]] * (max_len - len(ids))
+    ids = [vocab.get(t, vocab["<UNK>"]) for t in tokens]
+    ids = ids + [vocab["<PAD>"]] * (max_len - len(ids))
     return ids
 
 
-MAX_LEN    = 256       # increased from 128 — captures more of each note
-VOCAB      = build_vocab(X_train, min_freq=1)
+MAX_LEN = 256
+VOCAB = build_vocab(X_train, min_freq=1)
 VOCAB_SIZE = len(VOCAB)
 
 print(f" Vocabulary size: {VOCAB_SIZE:,}")
 print(f" Max sequence length: {MAX_LEN}")
 
 X_train_enc = np.array([encode_text(t, VOCAB, MAX_LEN) for t in X_train])
-X_val_enc   = np.array([encode_text(t, VOCAB, MAX_LEN) for t in X_val])
-X_test_enc  = np.array([encode_text(t, VOCAB, MAX_LEN) for t in X_test])
+X_val_enc = np.array([encode_text(t, VOCAB, MAX_LEN) for t in X_val])
+X_test_enc = np.array([encode_text(t, VOCAB, MAX_LEN) for t in X_test])
 
 print(f"\n Encoded shapes:")
 print(f"   X_train_enc : {X_train_enc.shape}")
@@ -656,16 +593,13 @@ print(f"   X_test_enc  : {X_test_enc.shape}")
 coverage = sum(1 for l in [len(t.split()) for t in X_train] if l <= MAX_LEN) / len(X_train)
 print(f"\n {coverage*100:.1f}% of training texts fit within MAX_LEN={MAX_LEN}")
 
-# %% Cell 9
-# ============================================================
-# CELL 9: PyTorch Dataset & DataLoader classes
-# ============================================================
+# %% Create LSTM data loaders
 
 class MedicalTextDataset(Dataset):
-    """Generic dataset for integer-encoded medical text sequences."""
+    """Medical text sequences and their labels."""
 
     def __init__(self, encoded_texts, labels):
-        self.texts  = torch.tensor(encoded_texts, dtype=torch.long)
+        self.texts = torch.tensor(encoded_texts, dtype=torch.long)
         self.labels = torch.tensor(labels, dtype=torch.long)
 
     def __len__(self):
@@ -678,27 +612,23 @@ class MedicalTextDataset(Dataset):
 BATCH_SIZE = 32
 
 train_dataset = MedicalTextDataset(X_train_enc, y_train)
-val_dataset   = MedicalTextDataset(X_val_enc,   y_val)
-test_dataset  = MedicalTextDataset(X_test_enc,  y_test)
+val_dataset = MedicalTextDataset(X_val_enc, y_val)
+test_dataset = MedicalTextDataset(X_test_enc, y_test)
 
-train_loader  = DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True)
-val_loader    = DataLoader(val_dataset,   batch_size=BATCH_SIZE, shuffle=False)
-test_loader   = DataLoader(test_dataset,  batch_size=BATCH_SIZE, shuffle=False)
+train_loader = DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True)
+val_loader = DataLoader(val_dataset, batch_size=BATCH_SIZE, shuffle=False)
+test_loader = DataLoader(test_dataset, batch_size=BATCH_SIZE, shuffle=False)
 
 print(f" DataLoaders created:")
 print(f"   Train batches : {len(train_loader)}")
 print(f"   Val batches   : {len(val_loader)}")
 print(f"   Test batches  : {len(test_loader)}")
 
-# Sanity-check one batch
 for batch_x, batch_y in train_loader:
     print(f"\n Sample batch → X: {batch_x.shape}, y: {batch_y.shape}")
     break
 
-# %% Cell 10
-# ============================================================
-# CELL 10: Bidirectional LSTM with Attention classifier
-# ============================================================
+# %% BiLSTM with attention
 
 class AttentionLayer(nn.Module):
     def __init__(self, hidden_dim):
@@ -706,7 +636,7 @@ class AttentionLayer(nn.Module):
         self.attn = nn.Linear(hidden_dim * 2, 1)
 
     def forward(self, lstm_out):
-        scores  = self.attn(lstm_out).squeeze(-1)
+        scores = self.attn(lstm_out).squeeze(-1)
         weights = torch.softmax(scores, dim=1).unsqueeze(-1)
         context = (lstm_out * weights).sum(dim=1)
         return context, weights.squeeze(-1)
@@ -716,54 +646,51 @@ class BiLSTMClassifier(nn.Module):
     def __init__(self, vocab_size, embed_dim, hidden_dim,
                  num_layers, num_classes, dropout=0.3):
         super().__init__()
-        self.embedding  = nn.Embedding(vocab_size, embed_dim, padding_idx=0)
-        self.dropout    = nn.Dropout(dropout)
-        self.lstm       = nn.LSTM(
+        self.embedding = nn.Embedding(vocab_size, embed_dim, padding_idx=0)
+        self.dropout = nn.Dropout(dropout)
+        self.lstm = nn.LSTM(
             embed_dim, hidden_dim,
             num_layers=num_layers,
             batch_first=True,
             bidirectional=True,
             dropout=dropout if num_layers > 1 else 0.0
         )
-        self.attention  = AttentionLayer(hidden_dim)
+        self.attention = AttentionLayer(hidden_dim)
         self.layer_norm = nn.LayerNorm(hidden_dim * 2)
-        self.fc1        = nn.Linear(hidden_dim * 2, 512)
-        self.fc2        = nn.Linear(512, num_classes)
-        self.relu       = nn.ReLU()
+        self.fc1 = nn.Linear(hidden_dim * 2, 512)
+        self.fc2 = nn.Linear(512, num_classes)
+        self.relu = nn.ReLU()
 
     def forward(self, x):
-        embedded            = self.dropout(self.embedding(x))
-        lstm_out, _         = self.lstm(embedded)
-        context, _          = self.attention(lstm_out)
-        context             = self.layer_norm(context)
-        out                 = self.dropout(self.relu(self.fc1(context)))
+        embedded = self.dropout(self.embedding(x))
+        lstm_out, _ = self.lstm(embedded)
+        context, _ = self.attention(lstm_out)
+        context = self.layer_norm(context)
+        out = self.dropout(self.relu(self.fc1(context)))
         return self.fc2(out)
 
 
-EMBED_DIM  = 256   # was 128
-HIDDEN_DIM = 512   # was 256
+EMBED_DIM = 256
+HIDDEN_DIM = 512
 NUM_LAYERS = 2
 
 lstm_model = BiLSTMClassifier(
-    vocab_size  = VOCAB_SIZE,
-    embed_dim   = EMBED_DIM,
-    hidden_dim  = HIDDEN_DIM,
-    num_layers  = NUM_LAYERS,
-    num_classes = NUM_CLASSES,
-    dropout     = 0.3
+    vocab_size=VOCAB_SIZE,
+    embed_dim=EMBED_DIM,
+    hidden_dim=HIDDEN_DIM,
+    num_layers=NUM_LAYERS,
+    num_classes=NUM_CLASSES,
+    dropout=0.3
 ).to(DEVICE)
 
 total_params = sum(p.numel() for p in lstm_model.parameters())
-trainable    = sum(p.numel() for p in lstm_model.parameters() if p.requires_grad)
+trainable = sum(p.numel() for p in lstm_model.parameters() if p.requires_grad)
 print(" BiLSTM Model Architecture:")
 print(lstm_model)
 print(f"\n Total parameters     : {total_params:,}")
 print(f" Trainable parameters : {trainable:,}")
 
-# %% Cell 11
-# ============================================================
-# CELL 11: Training / evaluation loops + metrics tracking
-# ============================================================
+# %% Training and evaluation helpers
 
 def train_epoch(model, loader, optimizer, criterion):
     model.train()
@@ -774,17 +701,17 @@ def train_epoch(model, loader, optimizer, criterion):
 
         optimizer.zero_grad()
         logits = model(batch_x)
-        loss   = criterion(logits, batch_y)
+        loss = criterion(logits, batch_y)
         loss.backward()
 
-        # Gradient clipping — essential for LSTMs
+        # Clip gradients to limit large LSTM updates.
         nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
         optimizer.step()
 
         total_loss += loss.item() * len(batch_y)
-        preds       = logits.argmax(dim=1)
-        correct    += (preds == batch_y).sum().item()
-        total      += len(batch_y)
+        preds = logits.argmax(dim=1)
+        correct += (preds == batch_y).sum().item()
+        total += len(batch_y)
 
     return total_loss / total, correct / total
 
@@ -798,12 +725,12 @@ def evaluate(model, loader, criterion):
         for batch_x, batch_y in loader:
             batch_x, batch_y = batch_x.to(DEVICE), batch_y.to(DEVICE)
             logits = model(batch_x)
-            loss   = criterion(logits, batch_y)
+            loss = criterion(logits, batch_y)
 
             total_loss += loss.item() * len(batch_y)
-            preds       = logits.argmax(dim=1)
-            correct    += (preds == batch_y).sum().item()
-            total      += len(batch_y)
+            preds = logits.argmax(dim=1)
+            correct += (preds == batch_y).sum().item()
+            total += len(batch_y)
 
             all_preds.extend(preds.cpu().numpy())
             all_labels.extend(batch_y.cpu().numpy())
@@ -816,15 +743,15 @@ def evaluate(model, loader, criterion):
 def plot_training_curves(history, model_name):
     fig, axes = plt.subplots(1, 2, figsize=(14, 4))
 
-    axes[0].plot(history["train_loss"],  label="Train",  color="steelblue")
-    axes[0].plot(history["val_loss"],    label="Val",    color="tomato")
+    axes[0].plot(history["train_loss"], label="Train", color="steelblue")
+    axes[0].plot(history["val_loss"], label="Val", color="tomato")
     axes[0].set_title(f"{model_name} — Loss", fontweight="bold")
     axes[0].set_xlabel("Epoch")
     axes[0].set_ylabel("Loss")
     axes[0].legend()
 
-    axes[1].plot(history["train_acc"],   label="Train",  color="steelblue")
-    axes[1].plot(history["val_acc"],     label="Val",    color="tomato")
+    axes[1].plot(history["train_acc"], label="Train", color="steelblue")
+    axes[1].plot(history["val_acc"], label="Val", color="tomato")
     axes[1].set_title(f"{model_name} — Accuracy", fontweight="bold")
     axes[1].set_xlabel("Epoch")
     axes[1].set_ylabel("Accuracy")
@@ -838,24 +765,18 @@ def plot_training_curves(history, model_name):
 
 print(" Training utilities defined.")
 
-# %% Cell 12
-# ============================================================
-# CELL 12: Train BiLSTM with early stopping
-# ============================================================
+# %% Train the BiLSTM
 
 LSTM_EPOCHS = 30
-LSTM_LR     = 3e-4
-PATIENCE    = 6
+LSTM_LR = 3e-4
+PATIENCE = 6
 
-# ── Stronger class weighting for minority classes ─────────────
-# Use squared-inverse-frequency: minority classes get exponentially
-# more weight, fixing the recall problem on small classes like
-# Neurology and ENT.
-class_counts         = np.bincount(y_train)
-class_weights        = (1.0 / class_counts.astype(float)) ** 1.5   # was ** 1.0
-class_weights        = class_weights / class_weights.sum() * NUM_CLASSES
+# Weight the loss by inverse class frequency raised to 1.5.
+class_counts = np.bincount(y_train)
+class_weights = (1.0 / class_counts.astype(float)) ** 1.5
+class_weights = class_weights / class_weights.sum() * NUM_CLASSES
 class_weights_tensor = torch.tensor(class_weights, dtype=torch.float).to(DEVICE)
-criterion            = nn.CrossEntropyLoss(weight=class_weights_tensor)
+criterion = nn.CrossEntropyLoss(weight=class_weights_tensor)
 
 lstm_optimizer = optim.AdamW(lstm_model.parameters(), lr=LSTM_LR, weight_decay=1e-2)
 lstm_scheduler = optim.lr_scheduler.CosineAnnealingLR(
@@ -863,8 +784,8 @@ lstm_scheduler = optim.lr_scheduler.CosineAnnealingLR(
 )
 
 lstm_history = {"train_loss": [], "val_loss": [],
-                "train_acc":  [], "val_acc":  []}
-best_val_loss  = float("inf")
+                "train_acc": [], "val_acc": []}
+best_val_loss = float("inf")
 patience_count = 0
 
 print(f"Training BiLSTM for up to {LSTM_EPOCHS} epochs on {DEVICE}")
@@ -890,7 +811,7 @@ for epoch in range(1, LSTM_EPOCHS + 1):
           f"| {vl_loss:>8.4f} | {vl_acc:>7.4f}{marker}")
 
     if vl_loss < best_val_loss:
-        best_val_loss  = vl_loss
+        best_val_loss = vl_loss
         torch.save(lstm_model.state_dict(), "best_lstm_model.pt")
         patience_count = 0
     else:
@@ -904,10 +825,7 @@ print(f"Best val loss: {best_val_loss:.4f}")
 lstm_model.load_state_dict(torch.load("best_lstm_model.pt", map_location=DEVICE))
 plot_training_curves(lstm_history, "BiLSTM")
 
-# %% Cell 13
-# ============================================================
-# CELL 13: Full evaluation of BiLSTM on held-out test set
-# ============================================================
+# %% Evaluate the BiLSTM
 
 _, lstm_test_acc, lstm_preds, lstm_true = evaluate(lstm_model, test_loader, criterion)
 
@@ -925,34 +843,25 @@ print(classification_report(
     digits=4
 ))
 
-# Confusion Matrix
 cm = confusion_matrix(lstm_true, lstm_preds)
 fig, ax = plt.subplots(figsize=(10, 8))
 sns.heatmap(cm, annot=True, fmt="d", cmap="Blues",
             xticklabels=CLASS_NAMES, yticklabels=CLASS_NAMES, ax=ax)
 ax.set_title("BiLSTM — Confusion Matrix (Test Set)", fontsize=14, fontweight="bold")
 ax.set_xlabel("Predicted", fontsize=12)
-ax.set_ylabel("True",      fontsize=12)
+ax.set_ylabel("True", fontsize=12)
 plt.xticks(rotation=45, ha="right")
 plt.yticks(rotation=0)
 plt.tight_layout()
 plt.savefig("lstm_confusion_matrix.png", dpi=150, bbox_inches="tight")
 plt.show()
 
-# %% Cell 14
-# ============================================================
-# CELL 14: Load pre-trained BioBERT (or fallback to bert-base)
-#
-# BioBERT: https://github.com/dmis-lab/biobert
-#   Model Hub: "dmis-lab/biobert-base-cased-v1.2"
-#
-# Falls back to "bert-base-uncased" if BioBERT unavailable.
-# ============================================================
+# %% Load the BioBERT tokenizer
 
 from transformers import AutoTokenizer, AutoModel
 
-BIOBERT_MODEL = "dmis-lab/biobert-base-cased-v1.2"  # Primary
-FALLBACK_MODEL = "bert-base-uncased"                 # Fallback
+BIOBERT_MODEL = "dmis-lab/biobert-base-cased-v1.2"
+FALLBACK_MODEL = "bert-base-uncased"
 
 print(f" Loading tokenizer from: {BIOBERT_MODEL}")
 try:
@@ -965,7 +874,6 @@ except Exception as e:
     BERT_MODEL_NAME = FALLBACK_MODEL
     print(" BERT tokenizer loaded (fallback).")
 
-# Test tokenization
 sample = "Patient presents with chest pain and shortness of breath."
 encoded = bert_tokenizer(sample, truncation=True, max_length=64)
 print(f"\n Sample tokenization:")
@@ -973,26 +881,20 @@ print(f"   Input : {sample}")
 print(f"   Tokens: {bert_tokenizer.convert_ids_to_tokens(encoded['input_ids'])}")
 print(f"   IDs   : {encoded['input_ids'][:10]}...")
 
-# %% Cell 15
-# ============================================================
-# CELL 15: BERT-specific Dataset (raw text → tokenized tensors)
-# ============================================================
+# %% Create BERT data loaders
 
-# Increased from 128 → 256: clinical notes average 200-500 words;
-# 128 tokens was cutting off most of the diagnostic content.
-# Batch reduced from 16 → 8 to compensate for longer sequences.
-BERT_MAX_LEN  = 128
-BERT_BATCH    = 16
+BERT_MAX_LEN = 128
+BERT_BATCH = 16
 
 
 class BERTMedicalDataset(Dataset):
-    """Tokenize on-the-fly for BERT fine-tuning."""
+    """Tokenize each note when it is requested."""
 
     def __init__(self, texts, labels, tokenizer, max_len):
-        self.texts     = texts
-        self.labels    = torch.tensor(labels, dtype=torch.long)
+        self.texts = texts
+        self.labels = torch.tensor(labels, dtype=torch.long)
         self.tokenizer = tokenizer
-        self.max_len   = max_len
+        self.max_len = max_len
 
     def __len__(self):
         return len(self.labels)
@@ -1000,25 +902,25 @@ class BERTMedicalDataset(Dataset):
     def __getitem__(self, idx):
         enc = self.tokenizer(
             self.texts[idx],
-            max_length      = self.max_len,
-            padding         = "max_length",
-            truncation      = True,
-            return_tensors  = "pt"
+            max_length=self.max_len,
+            padding="max_length",
+            truncation=True,
+            return_tensors="pt"
         )
         return {
-            "input_ids"      : enc["input_ids"].squeeze(0),
-            "attention_mask" : enc["attention_mask"].squeeze(0),
-            "label"          : self.labels[idx]
+            "input_ids": enc["input_ids"].squeeze(0),
+            "attention_mask": enc["attention_mask"].squeeze(0),
+            "label": self.labels[idx]
         }
 
 
 bert_train_ds = BERTMedicalDataset(X_raw_train, y_train, bert_tokenizer, BERT_MAX_LEN)
-bert_val_ds   = BERTMedicalDataset(X_raw_val,   y_val,   bert_tokenizer, BERT_MAX_LEN)
-bert_test_ds  = BERTMedicalDataset(X_raw_test,  y_test,  bert_tokenizer, BERT_MAX_LEN)
+bert_val_ds = BERTMedicalDataset(X_raw_val, y_val, bert_tokenizer, BERT_MAX_LEN)
+bert_test_ds = BERTMedicalDataset(X_raw_test, y_test, bert_tokenizer, BERT_MAX_LEN)
 
 bert_train_loader = DataLoader(bert_train_ds, batch_size=BERT_BATCH, shuffle=True)
-bert_val_loader   = DataLoader(bert_val_ds,   batch_size=BERT_BATCH, shuffle=False)
-bert_test_loader  = DataLoader(bert_test_ds,  batch_size=BERT_BATCH, shuffle=False)
+bert_val_loader = DataLoader(bert_val_ds, batch_size=BERT_BATCH, shuffle=False)
+bert_test_loader = DataLoader(bert_test_ds, batch_size=BERT_BATCH, shuffle=False)
 
 print(f" BERT DataLoaders (MAX_LEN={BERT_MAX_LEN}, BATCH={BERT_BATCH}):")
 print(f"   Train : {len(bert_train_loader)} batches × {BERT_BATCH} = ~{len(bert_train_ds)} samples")
@@ -1030,24 +932,14 @@ print(f"\n Batch keys: {list(batch.keys())}")
 print(f"   input_ids shape      : {batch['input_ids'].shape}")
 print(f"   attention_mask shape : {batch['attention_mask'].shape}")
 
-# %% Cell 16
-# ============================================================
-# CELL 16: Fine-tunable BERT classifier — full fine-tuning
-# ============================================================
+# %% BERT classifier
 
 class BERTMedicalClassifier(nn.Module):
-    """
-    Fine-tuned BERT/BioBERT for medical specialty classification.
-
-    freeze_layers=0: ALL 12 transformer layers are trained.
-    Previously 8 layers were frozen, which severely limited the model.
-    Full fine-tuning is standard practice when the pre-training domain
-    (biomedical PubMed/PMC) matches the target task.
-    """
+    """BERT specialty classifier with optional freezing of early encoder layers."""
 
     def __init__(self, model_name, num_classes, dropout=0.3, freeze_layers=0):
         super().__init__()
-        self.bert   = AutoModel.from_pretrained(model_name)
+        self.bert = AutoModel.from_pretrained(model_name)
         hidden_size = self.bert.config.hidden_size
 
         for i, layer in enumerate(self.bert.encoder.layer):
@@ -1056,47 +948,44 @@ class BERTMedicalClassifier(nn.Module):
                     param.requires_grad = False
 
         self.dropout = nn.Dropout(dropout)
-        self.fc1     = nn.Linear(hidden_size, 512)
-        self.fc2     = nn.Linear(512, num_classes)
-        self.relu    = nn.ReLU()
-        self.norm    = nn.LayerNorm(512)
+        self.fc1 = nn.Linear(hidden_size, 512)
+        self.fc2 = nn.Linear(512, num_classes)
+        self.relu = nn.ReLU()
+        self.norm = nn.LayerNorm(512)
 
     def forward(self, input_ids, attention_mask):
-        out     = self.bert(input_ids=input_ids, attention_mask=attention_mask)
-        cls_out = out.last_hidden_state[:, 0, :]
-        x       = self.dropout(cls_out)
-        x       = self.relu(self.norm(self.fc1(x)))
-        x       = self.dropout(x)
+        out = self.bert(input_ids=input_ids, attention_mask=attention_mask)
+        cls_out = out.last_hidden_state[:, 0,:]
+        x = self.dropout(cls_out)
+        x = self.relu(self.norm(self.fc1(x)))
+        x = self.dropout(x)
         return self.fc2(x)
 
 
 print(f" Loading BERT weights: {BERT_MODEL_NAME} ...")
 bert_model = BERTMedicalClassifier(
-    model_name    = BERT_MODEL_NAME,
-    num_classes   = NUM_CLASSES,
-    dropout       = 0.3,
-    freeze_layers = 0           # full fine-tuning, all 12 layers
+    model_name=BERT_MODEL_NAME,
+    num_classes=NUM_CLASSES,
+    dropout=0.3,
+    freeze_layers=0  # full fine-tuning, all 12 layers
 ).to(DEVICE)
 
 trainable_bert = sum(p.numel() for p in bert_model.parameters() if p.requires_grad)
-total_bert     = sum(p.numel() for p in bert_model.parameters())
+total_bert = sum(p.numel() for p in bert_model.parameters())
 
 print(f" Model loaded!")
 print(f"️  'UNEXPECTED key' warnings above are normal — BioBERT's MLM/NSP heads are unused.")
 print(f" Total parameters     : {total_bert:,}")
 print(f" Trainable parameters : {trainable_bert:,} ({trainable_bert/total_bert*100:.1f}%)")
 
-# %% Cell 17
-# ============================================================
-# CELL 17: Fine-tune BERT with proper weight-decay grouping
-# ============================================================
+# %% Fine-tune BERT
 
-BERT_EPOCHS  = 10
-BERT_LR      = 2e-5
+BERT_EPOCHS = 10
+BERT_LR = 2e-5
 WARMUP_RATIO = 0.1
-PATIENCE     = 3
+PATIENCE = 3
 
-# Standard BERT fine-tuning: don't apply weight decay to bias / LayerNorm
+# Exclude bias and LayerNorm weights from weight decay.
 no_decay = ["bias", "LayerNorm.weight"]
 grouped_params = [
     {
@@ -1111,14 +1000,14 @@ grouped_params = [
     },
 ]
 
-total_steps  = len(bert_train_loader) * BERT_EPOCHS
+total_steps = len(bert_train_loader) * BERT_EPOCHS
 warmup_steps = int(total_steps * WARMUP_RATIO)
 
 bert_optimizer = optim.AdamW(grouped_params, lr=BERT_LR)
 bert_scheduler = get_linear_schedule_with_warmup(
     bert_optimizer,
-    num_warmup_steps   = warmup_steps,
-    num_training_steps = total_steps
+    num_warmup_steps=warmup_steps,
+    num_training_steps=total_steps
 )
 
 
@@ -1128,18 +1017,18 @@ def bert_train_epoch(model, loader, optimizer, scheduler, criterion):
     for batch in loader:
         input_ids = batch["input_ids"].to(DEVICE)
         attn_mask = batch["attention_mask"].to(DEVICE)
-        labels    = batch["label"].to(DEVICE)
+        labels = batch["label"].to(DEVICE)
         optimizer.zero_grad()
         logits = model(input_ids, attn_mask)
-        loss   = criterion(logits, labels)
+        loss = criterion(logits, labels)
         loss.backward()
         nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
         scheduler.step()
         total_loss += loss.item() * len(labels)
-        preds       = logits.argmax(dim=1)
-        correct    += (preds == labels).sum().item()
-        total      += len(labels)
+        preds = logits.argmax(dim=1)
+        correct += (preds == labels).sum().item()
+        total += len(labels)
     return total_loss / total, correct / total
 
 
@@ -1151,20 +1040,20 @@ def bert_evaluate(model, loader, criterion):
         for batch in loader:
             input_ids = batch["input_ids"].to(DEVICE)
             attn_mask = batch["attention_mask"].to(DEVICE)
-            labels    = batch["label"].to(DEVICE)
+            labels = batch["label"].to(DEVICE)
             logits = model(input_ids, attn_mask)
-            loss   = criterion(logits, labels)
+            loss = criterion(logits, labels)
             total_loss += loss.item() * len(labels)
-            preds       = logits.argmax(dim=1)
-            correct    += (preds == labels).sum().item()
-            total      += len(labels)
+            preds = logits.argmax(dim=1)
+            correct += (preds == labels).sum().item()
+            total += len(labels)
             all_preds.extend(preds.cpu().numpy())
             all_labels.extend(labels.cpu().numpy())
     return total_loss / total, correct / total, np.array(all_preds), np.array(all_labels)
 
 
-bert_history   = {"train_loss": [], "val_loss": [], "train_acc": [], "val_acc": []}
-best_bert_val  = float("inf")
+bert_history = {"train_loss": [], "val_loss": [], "train_acc": [], "val_acc": []}
+best_bert_val = float("inf")
 patience_count = 0
 
 print(f" Fine-tuning BERT for up to {BERT_EPOCHS} epochs on {DEVICE}")
@@ -1188,7 +1077,7 @@ for epoch in range(1, BERT_EPOCHS + 1):
     print(f"{epoch:>5} | {tr_loss:>10.4f} | {tr_acc:>9.4f} | {vl_loss:>8.4f} | {vl_acc:>7.4f}{marker}")
 
     if vl_loss < best_bert_val:
-        best_bert_val  = vl_loss
+        best_bert_val = vl_loss
         torch.save(bert_model.state_dict(), "best_bert_model.pt")
         patience_count = 0
     else:
@@ -1202,7 +1091,7 @@ bert_model.load_state_dict(torch.load("best_bert_model.pt", map_location=DEVICE)
 print(" Best BERT model loaded.")
 plot_training_curves(bert_history, "Fine-tuned BERT")
 
-# %% Cell 18
+# %% Save model weights and class names
 import pickle
 torch.save(bert_model.state_dict(), "/kaggle/working/best_bert_model.pt")
 torch.save(lstm_model.state_dict(), "/kaggle/working/best_lstm_model.pt")
@@ -1210,10 +1099,7 @@ with open("/kaggle/working/class_names.pkl", "wb") as f:
     pickle.dump(CLASS_NAMES, f)
 print("Models saved to /kaggle/working/")
 
-# %% Cell 19
-# ============================================================
-# CELL 18: Full evaluation of fine-tuned BERT
-# ============================================================
+# %% Evaluate BERT
 
 _, bert_test_acc, bert_preds, bert_true = bert_evaluate(
     bert_model, bert_test_loader, criterion
@@ -1233,7 +1119,6 @@ print(classification_report(
     digits=4
 ))
 
-# Confusion matrix
 cm_bert = confusion_matrix(bert_true, bert_preds)
 fig, ax = plt.subplots(figsize=(10, 8))
 sns.heatmap(cm_bert, annot=True, fmt="d", cmap="Greens",
@@ -1248,10 +1133,7 @@ plt.tight_layout()
 plt.savefig("bert_confusion_matrix.png", dpi=150, bbox_inches="tight")
 plt.show()
 
-# %% Cell 20
-# ============================================================
-# CELL 19: Comprehensive model comparison
-# ============================================================
+# %% Compare the models
 
 from sklearn.metrics import precision_score, recall_score
 
@@ -1259,44 +1141,42 @@ def per_class_f1(y_true, y_pred):
     return f1_score(y_true, y_pred, average=None)
 
 
-# Aggregate metrics
 metrics = {
     "BiLSTM": {
-        "accuracy" : lstm_test_acc,
-        "f1_macro" : f1_score(lstm_true, lstm_preds, average="macro"),
+        "accuracy": lstm_test_acc,
+        "f1_macro": f1_score(lstm_true, lstm_preds, average="macro"),
         "f1_weighted": f1_score(lstm_true, lstm_preds, average="weighted"),
-        "precision" : precision_score(lstm_true, lstm_preds, average="weighted"),
-        "recall"    : recall_score(lstm_true, lstm_preds, average="weighted"),
+        "precision": precision_score(lstm_true, lstm_preds, average="weighted"),
+        "recall": recall_score(lstm_true, lstm_preds, average="weighted"),
         "per_class_f1": per_class_f1(lstm_true, lstm_preds),
     },
     "BERT": {
-        "accuracy" : bert_test_acc,
-        "f1_macro" : f1_score(bert_true, bert_preds, average="macro"),
+        "accuracy": bert_test_acc,
+        "f1_macro": f1_score(bert_true, bert_preds, average="macro"),
         "f1_weighted": f1_score(bert_true, bert_preds, average="weighted"),
-        "precision" : precision_score(bert_true, bert_preds, average="weighted"),
-        "recall"    : recall_score(bert_true, bert_preds, average="weighted"),
+        "precision": precision_score(bert_true, bert_preds, average="weighted"),
+        "recall": recall_score(bert_true, bert_preds, average="weighted"),
         "per_class_f1": per_class_f1(bert_true, bert_preds),
     },
 }
 
-# ---- Summary table ----
+# Summary table
 summary_df = pd.DataFrame({
-    "Model"     : ["BiLSTM", "Fine-tuned BERT"],
-    "Accuracy"  : [metrics["BiLSTM"]["accuracy"],   metrics["BERT"]["accuracy"]],
-    "F1 (Macro)": [metrics["BiLSTM"]["f1_macro"],   metrics["BERT"]["f1_macro"]],
+    "Model": ["BiLSTM", "Fine-tuned BERT"],
+    "Accuracy": [metrics["BiLSTM"]["accuracy"], metrics["BERT"]["accuracy"]],
+    "F1 (Macro)": [metrics["BiLSTM"]["f1_macro"], metrics["BERT"]["f1_macro"]],
     "F1 (Weighted)": [metrics["BiLSTM"]["f1_weighted"], metrics["BERT"]["f1_weighted"]],
-    "Precision" : [metrics["BiLSTM"]["precision"],  metrics["BERT"]["precision"]],
-    "Recall"    : [metrics["BiLSTM"]["recall"],      metrics["BERT"]["recall"]],
+    "Precision": [metrics["BiLSTM"]["precision"], metrics["BERT"]["precision"]],
+    "Recall": [metrics["BiLSTM"]["recall"], metrics["BERT"]["recall"]],
 })
 summary_df = summary_df.set_index("Model").round(4)
 
 print(" Model Comparison Summary:")
 print(summary_df.to_string())
 
-# ---- Bar chart comparison ----
+# Compare overall metrics and per-class F1.
 fig, axes = plt.subplots(1, 2, figsize=(16, 5))
 
-# Overall metrics
 metric_names = ["Accuracy", "F1 (Macro)", "F1 (Weighted)", "Precision", "Recall"]
 lstm_vals = summary_df.loc["BiLSTM"].values
 bert_vals = summary_df.loc["Fine-tuned BERT"].values
@@ -1304,7 +1184,7 @@ bert_vals = summary_df.loc["Fine-tuned BERT"].values
 x = np.arange(len(metric_names))
 w = 0.35
 
-axes[0].bar(x - w/2, lstm_vals, w, label="BiLSTM",      color="steelblue",  alpha=0.85)
+axes[0].bar(x - w/2, lstm_vals, w, label="BiLSTM", color="steelblue", alpha=0.85)
 axes[0].bar(x + w/2, bert_vals, w, label="Fine-tuned BERT", color="tomato", alpha=0.85)
 axes[0].set_xticks(x)
 axes[0].set_xticklabels(metric_names, rotation=20)
@@ -1324,8 +1204,8 @@ lstm_pcf1 = metrics["BiLSTM"]["per_class_f1"]
 bert_pcf1 = metrics["BERT"]["per_class_f1"]
 
 xc = np.arange(len(CLASS_NAMES))
-axes[1].bar(xc - w/2, lstm_pcf1, w, label="BiLSTM",       color="steelblue",  alpha=0.85)
-axes[1].bar(xc + w/2, bert_pcf1, w, label="Fine-tuned BERT", color="tomato",  alpha=0.85)
+axes[1].bar(xc - w/2, lstm_pcf1, w, label="BiLSTM", color="steelblue", alpha=0.85)
+axes[1].bar(xc + w/2, bert_pcf1, w, label="Fine-tuned BERT", color="tomato", alpha=0.85)
 axes[1].set_xticks(xc)
 axes[1].set_xticklabels(CLASS_NAMES, rotation=45, ha="right")
 axes[1].set_ylim(0, 1.05)
